@@ -1,7 +1,14 @@
-'use client';
+"use client";
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Product } from './supabase';
+import React, { createContext, useContext, useState, useEffect } from "react";
+
+// ✅ CLEAN PRODUCT TYPE (NO DB COUPLING)
+export type Product = {
+  id: string;
+  name: string;
+  price: number;
+  image_url: string;
+};
 
 type CartItem = {
   product: Product;
@@ -18,38 +25,50 @@ type CartContextType = {
   totalPrice: number;
 };
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+const CartContext = createContext<CartContextType | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
 
+  // ✅ LOAD FROM LOCALSTORAGE (SAFE PARSE)
   useEffect(() => {
-    const savedCart = localStorage.getItem('cart');
-    if (savedCart) {
-      setItems(JSON.parse(savedCart));
+    try {
+      const savedCart = localStorage.getItem("cart");
+      if (savedCart) {
+        setItems(JSON.parse(savedCart));
+      }
+    } catch (err) {
+      console.error("Cart load error:", err);
     }
   }, []);
 
+  // ✅ SAVE TO LOCALSTORAGE
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(items));
+    try {
+      localStorage.setItem("cart", JSON.stringify(items));
+    } catch (err) {
+      console.error("Cart save error:", err);
+    }
   }, [items]);
 
   const addToCart = (product: Product, quantity: number) => {
-    setItems((prevItems) => {
-      const existingItem = prevItems.find((item) => item.product.id === product.id);
-      if (existingItem) {
-        return prevItems.map((item) =>
-          item.product.id === product.id
-            ? { ...item, quantity: item.quantity + quantity }
-            : item
+    setItems((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id
+            ? { ...i, quantity: i.quantity + quantity }
+            : i
         );
       }
-      return [...prevItems, { product, quantity }];
+
+      return [...prev, { product, quantity }];
     });
   };
 
   const removeFromCart = (productId: string) => {
-    setItems((prevItems) => prevItems.filter((item) => item.product.id !== productId));
+    setItems((prev) => prev.filter((i) => i.product.id !== productId));
   };
 
   const updateQuantity = (productId: string, quantity: number) => {
@@ -57,19 +76,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removeFromCart(productId);
       return;
     }
-    setItems((prevItems) =>
-      prevItems.map((item) =>
-        item.product.id === productId ? { ...item, quantity } : item
+
+    setItems((prev) =>
+      prev.map((i) =>
+        i.product.id === productId ? { ...i, quantity } : i
       )
     );
   };
 
-  const clearCart = () => {
-    setItems([]);
-  };
+  const clearCart = () => setItems([]);
 
-  const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
-  const totalPrice = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
+
+  const totalPrice = items.reduce(
+    (sum, i) => sum + i.product.price * i.quantity,
+    0
+  );
 
   return (
     <CartContext.Provider
@@ -90,8 +112,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
 export function useCart() {
   const context = useContext(CartContext);
-  if (context === undefined) {
-    throw new Error('useCart must be used within a CartProvider');
+
+  if (!context) {
+    throw new Error("useCart must be used within CartProvider");
   }
+
   return context;
 }
